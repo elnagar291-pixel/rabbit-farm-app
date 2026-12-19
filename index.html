@@ -363,7 +363,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.0</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.2</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -379,7 +379,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.0.0';
+const APP_VERSION = '5.0.2';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -397,22 +397,26 @@ if(!DB.settings) DB.settings = {whatsapp:'201095222441'};
 const WHATSAPP_NUMBER_DEFAULT = '201095222441';
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
-function todayISO(){ return new Date().toISOString().slice(0,10); }
+function pad2(n){ return String(n).padStart(2,'0'); }
+// تاريخ النهارده بتوقيت الموبايل (مش UTC) عشان اليوم ما يتأخرش بعد نص الليل
+function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+function parseYMD(str){ const m=String(str||'').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Date.UTC(+m[1],+m[2]-1,+m[3]) : null; }
+// حساب أيام بالتقويم الفعلي (شهور 28/29/30/31) بدون تأثر بالتوقيت الصيفي
 function addDays(dateStr, days){
-  const d = new Date(dateStr); d.setDate(d.getDate()+days);
-  return d.toISOString().slice(0,10);
+  const t=parseYMD(dateStr); if(t==null) return dateStr;
+  return new Date(t+days*86400000).toISOString().slice(0,10);
 }
 function daysUntil(dateStr){
   if(!dateStr) return null;
-  const today = new Date(todayISO());
-  const target = new Date(dateStr);
-  return Math.round((target-today)/86400000);
+  const t=parseYMD(dateStr); if(t==null) return null;
+  return Math.round((t-parseYMD(todayISO()))/86400000);
 }
 function fmtDate(d){
   if(!d) return '—';
-  const dt = new Date(d);
-  if(isNaN(dt.getTime())) return '—';
-  return `${dt.getDate()}/${dt.getMonth()+1}/${dt.getFullYear()}`;
+  const t=parseYMD(d);
+  if(t==null){ const dt=new Date(d); return isNaN(dt.getTime()) ? '—' : `${dt.getDate()}/${dt.getMonth()+1}/${dt.getFullYear()}`; }
+  const dt=new Date(t);
+  return `${dt.getUTCDate()}/${dt.getUTCMonth()+1}/${dt.getUTCFullYear()}`;
 }
 function maleRestText(maleId){
   const dates = DB.matings.filter(mt=>mt.maleId===maleId && mt.matingDate).map(mt=>mt.matingDate).sort();
@@ -435,17 +439,17 @@ function motherStatus(motherId){
 }
 function ageString(birthDateStr){
   if(!birthDateStr) return null;
-  const start = new Date(birthDateStr);
-  const now = new Date(todayISO());
-  if(start > now) return null;
-  let months = (now.getFullYear()-start.getFullYear())*12 + (now.getMonth()-start.getMonth());
-  let days = now.getDate() - start.getDate();
-  if(days < 0){
-    months--;
-    const prevMonthLastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
-    days += prevMonthLastDay;
-  }
-  if(months < 0) return null;
+  const st=parseYMD(birthDateStr), nt=parseYMD(todayISO());
+  if(st==null || st>nt) return null;
+  const sd=new Date(st), nd=new Date(nt);
+  let months=(nd.getUTCFullYear()-sd.getUTCFullYear())*12 + (nd.getUTCMonth()-sd.getUTCMonth());
+  if(nd.getUTCDate()<sd.getUTCDate()) months--;
+  if(months<0) return null;
+  // بداية آخر شهر مكتمل (لو الشهر أقصر بياخد آخر يوم فيه)
+  const y=sd.getUTCFullYear(), m=sd.getUTCMonth()+months;
+  const dim=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+  const anchor=Date.UTC(y,m,Math.min(sd.getUTCDate(),dim));
+  const days=Math.round((nt-anchor)/86400000);
   if(months === 0) return `العمر: ${days} يوم`;
   if(days === 0) return `العمر: ${months} شهر`;
   return `العمر: ${months} شهر و${days} يوم`;
@@ -465,6 +469,11 @@ function openSettings(){
       <label>رقم الواتساب لاستقبال التنبيهات</label>
       <input id="f_whatsapp" value="${DB.settings.whatsapp||''}" placeholder="مثال: 201095222441" inputmode="numeric">
       <p class="sub" style="margin-top:6px;">اكتب الرقم بصيغة دولية من غير + أو أصفار زيادة (مصر: 20 ثم الرقم بدون الصفر الأول).</p>
+    </div>
+    <div class="field">
+      <label>عمر البيع (بالأيام)</label>
+      <input id="f_saleAge" type="number" inputmode="numeric" min="1" max="365" value="${saleAgeDays()}">
+      <p class="sub" style="margin-top:6px;">لما الدفعة توصل للعمر ده بيجيلك تنبيه البيع. تغييره بيحدّث ميعاد البيع لكل الدفعات الجارية.</p>
     </div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="closeModal()">إلغاء</button>
@@ -487,8 +496,11 @@ function openSettings(){
 function saveSettings(){
   const wa = document.getElementById('f_whatsapp').value.trim();
   if(!wa){ toast('اكتب رقم الواتساب'); return; }
+  const age = parseInt(document.getElementById('f_saleAge').value);
+  if(!(age>=1 && age<=365)){ toast('اكتب عدد أيام صحيح لعمر البيع'); return; }
   DB.settings.whatsapp = wa;
-  saveDB(); closeModal();
+  if(age !== saleAgeDays()){ DB.settings.saleAge = age; applySaleAge(); }
+  saveDB(); closeModal(); render();
   toast('اتحفظت الإعدادات ✅');
 }
 function resetAllData(){
@@ -530,6 +542,8 @@ function importBackup(input){
 
 /* Gestation default for rabbits ~31 days */
 const GESTATION_DAYS = 30;
+function saleAgeDays(){ return parseInt(DB.settings && DB.settings.saleAge) || 70; }
+function applySaleAge(){ DB.fattening.forEach(f=>{ if(!f.sold && f.birthDate) f.saleAlertDate = addDays(f.birthDate, saleAgeDays()); }); }
 function birthCountdown(dd){
   if(dd>2) return `باقي ${dd} أيام على الولادة`;
   if(dd===2) return 'باقي يومين على الولادة';
@@ -537,6 +551,9 @@ function birthCountdown(dd){
   if(dd===0) return 'ميعاد الولادة النهارده';
   return `متأخر ${-dd} يوم عن ميعاد الولادة`;
 }
+// عمر البيع الافتراضي ٧٠ يوم (قابل للتغيير من الإعدادات)
+DB.settings = DB.settings || {};
+if(!DB.settings.saleAge){ DB.settings.saleAge = 70; applySaleAge(); saveDB(); }
 // فترة الحمل ٣٠ يوم: تحديث الدورات الجارية
 DB.matings.forEach(mt=>{ if(mt.matingDate && !mt.actualBirthDate && !mt.converted) mt.expectedBirth = addDays(mt.matingDate, GESTATION_DAYS); });
 const BREEDS = ['غير محدد','بلدي','خليط','نيوزلندي','ركس','جبلي','بلجيكي','فلاندر','مشتهر','بوسكات','بفرين','هولندي','دوتش','فيلاين','اسكندرية','شنشلا','بابيون','كاليفورنيا','هايبلس','أسد','هارلي'];
@@ -667,7 +684,7 @@ function getUpcomingAlerts(){
     const dd = daysUntil(f.saleAlertDate);
     if(dd!==null && dd<=1){
       const mom = DB.mothers.find(x=>x.id===f.motherId);
-      alerts.push({motherId:f.id, motherName:(mom?nameWithBreed(mom):(f.name||'دفعة'))+' - وقت البيع', label:'الدفعة وصلت لعمر البيع (٦٠ يوم)', ico:'💰', date:f.saleAlertDate, days:dd, isFattening:true});
+      alerts.push({motherId:f.id, motherName:(mom?nameWithBreed(mom):(f.name||'دفعة'))+' - وقت البيع', label:`الدفعة وصلت لعمر البيع (${saleAgeDays()} يوم)`, ico:'💰', date:f.saleAlertDate, days:dd, isFattening:true});
     }
   });
   alerts.sort((a,b)=> a.days-b.days);
@@ -1620,7 +1637,7 @@ function completeWeaning(matingId){
     id: uid(), motherId: mt.motherId, maleId: mt.maleId,
     weanDate, weanCount, line, slot, slotTo,
     birthDate: mt.actualBirthDate,
-    saleAlertDate: mt.actualBirthDate ? addDays(mt.actualBirthDate,60) : null,
+    saleAlertDate: mt.actualBirthDate ? addDays(mt.actualBirthDate,saleAgeDays()) : null,
     sourceMatingId: mt.id
   });
   saveDB(); openMatingDetail(matingId);
