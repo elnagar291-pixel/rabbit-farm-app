@@ -363,7 +363,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.2</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.3</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -379,7 +379,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.0.2';
+const APP_VERSION = '5.0.3';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -718,6 +718,7 @@ window.addEventListener('popstate', function(e){
     return;
   }
   // مفيش نافذة مفتوحة: الرجوع خطوة خطوة، ومن الرئيسية يفضل جوه التطبيق
+  window._gcount = Math.max(0,(window._gcount||0)-1);
   const backBtn = Array.from(document.querySelectorAll('button')).find(x=>/رجوع للقائمة/.test(x.textContent));
   if(backBtn){
     backBtn.click();
@@ -2372,17 +2373,17 @@ setInterval(checkAndPlayAlertSound, 3*60*1000);
 /* ======================= INIT ======================= */
 render();
 try{ history.pushState({navGuard:true}, ''); }catch(e){}
-// كروم بيتخطى حالات الرجوع اللي اتضافت من غير لمس الشاشة، فبنضيف حالة تانية عند أول لمسة
+// كروم بيتخطى حالات الرجوع اللي اتضافت من غير لمس الشاشة، فبنحافظ على ٣ حالات حقيقية تحت الصفحة
+// وبنجددهم مع كل لمسة، عشان زرار الرجوع يفضل جوه البرنامج حتى لو ضغطت عليه كذا مرة ورا بعض.
 (function(){
-  let done=false;
-  function guard(){
-    if(done) return; done=true;
-    try{ history.pushState({navGuard:true}, ''); }catch(e){}
-    document.removeEventListener('click',guard,true);
-    document.removeEventListener('touchend',guard,true);
+  const MAX=3;
+  window._gcount=0;
+  function ensure(e){
+    if(e && e.isTrusted===false) return;
+    try{ while(window._gcount<MAX){ history.pushState({navGuard:true}, ''); window._gcount++; } }catch(e){}
   }
-  document.addEventListener('click',guard,true);
-  document.addEventListener('touchend',guard,true);
+  document.addEventListener('click',ensure,true);
+  document.addEventListener('touchend',ensure,true);
 })();
 </script>
 
