@@ -363,7 +363,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.3</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.4</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -379,7 +379,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.0.3';
+const APP_VERSION = '5.0.4';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -712,6 +712,7 @@ function closeModal(){
   }
 }
 window.addEventListener('popstate', function(e){
+  if(window._ignorePop){ window._ignorePop=false; return; }
   const wasModalOpen = document.getElementById('overlay').classList.contains('open');
   if(wasModalOpen){
     hideModalOnly();
@@ -726,7 +727,15 @@ window.addEventListener('popstate', function(e){
     currentPage = 'dashboard';
     render();
   }
-  try{ history.pushState({navGuard:true}, ''); }catch(err){}
+  // لو رجعنا لأول حالة (تحت حالات الحماية)، نرجع لقدام عشان نفضل جوه البرنامج
+  if(!(history.state && history.state.navGuard)){
+    window._ignorePop = true;
+    setTimeout(function(){ window._ignorePop = false; }, 400);
+    try{ history.forward(); }catch(err){}
+    setTimeout(function(){
+      if(!(history.state && history.state.navGuard)){ try{ history.pushState({navGuard:true}, ''); window._gcount=(window._gcount||0)+1; }catch(err){} }
+    }, 150);
+  }
 });
 document.getElementById('overlay').addEventListener('click', e=>{
   if(e.target.id==='overlay') closeModal();
@@ -2380,10 +2389,10 @@ try{ history.pushState({navGuard:true}, ''); }catch(e){}
   window._gcount=0;
   function ensure(e){
     if(e && e.isTrusted===false) return;
-    try{ while(window._gcount<MAX){ history.pushState({navGuard:true}, ''); window._gcount++; } }catch(e){}
+    try{ if(window._gcount<MAX){ history.pushState({navGuard:true}, ''); window._gcount++; } }catch(x){}
   }
   document.addEventListener('click',ensure,true);
-  document.addEventListener('touchend',ensure,true);
+  document.addEventListener('pointerup',ensure,true);
 })();
 </script>
 
