@@ -125,6 +125,7 @@ main{flex:1;padding:26px 30px 60px;max-width:100%;overflow-x:hidden;}
 .status-chip{display:inline-block;font-size:12px;font-weight:800;padding:3px 11px;border-radius:20px;}
 .status-chip.ok{background:var(--primary-tint);color:var(--primary-dark);}
 .status-chip.alert{background:var(--alert-tint);color:var(--alert);}
+.preg-rem{font-size:11px;font-weight:700;color:var(--muted);margin-inline-start:6px;white-space:nowrap;}
 .mini-link-row{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px;cursor:pointer;}
 .mini-link-row .avatar{width:38px;height:38px;border-radius:10px;background:var(--primary-tint) center/cover no-repeat;flex:0 0 38px;display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--primary-dark);}
 
@@ -335,7 +336,7 @@ td{padding:12px;}
 :focus-visible{outline:3px solid rgba(47,158,107,.55);outline-offset:2px;}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;}}
 
-/* ================= v5.0.5 — جداول الموبايل بقت كروت مقروءة ================= */
+/* ================= v5.1.0 — أيام الحمل ظاهرة جانب حالة الأم ================= */
 @media (max-width:760px){
   .table-wrap{max-width:100%;-webkit-overflow-scrolling:touch;}
   .table-wrap.table-cards{overflow:visible;box-shadow:none;border-radius:0;}
@@ -385,7 +386,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.5</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.1.0</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -401,7 +402,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.0.5';
+const APP_VERSION = '5.1.0';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -502,12 +503,13 @@ function motherStatus(motherId){
   const hasPending = pending.length>0;
   // نفس منطق صفحة التلقيح: جس إيجابي = حامل مؤكد
   const confirmed = hasPending && pending[0].gisResult==='positive';
-  const pendingTxt = confirmed ? 'حامل مؤكد' : 'ملقحة';
+  const preg = hasPending ? pregnancyInfo(pending[0]) : null;
+  const pendingTxt = (confirmed ? 'حامل مؤكد' : 'ملقحة') + pregDaySuffix(preg);
   const ageTxt = hasLitter ? `عمرهم ${litterAgeDays(litters[0])} يوم` : '';
-  if(hasLitter && hasPending) return {label:`معاها فطام · ${ageTxt} · ${pendingTxt}`, cls:'alert'};
-  if(hasPending) return {label:pendingTxt, cls:'alert'};
-  if(hasLitter) return {label:`معاها فطام · ${ageTxt}`, cls:'alert'};
-  return {label:'فاضية', cls:'ok'};
+  if(hasLitter && hasPending) return {label:`معاها فطام · ${pendingTxt}`, cls:'alert', preg, sub:ageTxt};
+  if(hasPending) return {label:pendingTxt, cls:'alert', preg, sub:''};
+  if(hasLitter) return {label:`معاها فطام · ${ageTxt}`, cls:'alert', preg:null, sub:''};
+  return {label:'فاضية', cls:'ok', preg:null, sub:''};
 }
 function ageString(birthDateStr){
   if(!birthDateStr) return null;
@@ -715,6 +717,18 @@ function birthCountdown(dd){
   if(dd===1) return 'باقي يوم واحد على الولادة';
   if(dd===0) return 'ميعاد الولادة النهارده';
   return `متأخر ${-dd} يوم عن ميعاد الولادة`;
+}
+/* ===== أيام الحمل: من تاريخ التلقيح لحد النهارده (نفس فترة الحمل في التطبيق) ===== */
+function pregnancyInfo(mt){
+  if(!mt || !mt.matingDate) return null;
+  if(mt.actualBirthDate || mt.converted || mt.closed || mt.failed) return null;
+  const sinceMating = daysUntil(mt.matingDate);
+  if(sinceMating===null || isNaN(sinceMating) || sinceMating>0) return null;
+  return {day: -sinceMating, due: mt.expectedBirth || addDays(mt.matingDate, GESTATION_DAYS)};
+}
+function pregDaySuffix(info){
+  if(!info) return '';
+  return info.day===0 ? ' · أول يوم' : ` · يوم ${info.day}`;
 }
 // عمر البيع الافتراضي ٧٠ يوم (قابل للتغيير من الإعدادات)
 DB.settings = DB.settings || {};
@@ -1144,7 +1158,7 @@ function renderMothersList(){
         <div class="mother-row-photo" ${photo}>${m.photo?'':'🐇'}</div>
         <div class="mother-row-info">
           <div class="mother-row-name">${m.name}${breedTxt?` <span style="font-weight:600;font-size:14px;color:var(--muted);">· ${breedTxt}</span>`:''}</div>
-          <div class="mother-row-meta"><span class="status-chip ${st.cls}">${st.label}</span>${loc?` <span style="color:var(--muted);">· ${loc}</span>`:''}</div>
+          <div class="mother-row-meta"><span class="status-chip ${st.cls}">${st.label}</span>${st.sub?` <span class="preg-rem">· ${st.sub}</span>`:''}${loc?` <span style="color:var(--muted);">· ${loc}</span>`:''}</div>
         </div>
       </div>`;
     }).join('');
@@ -1277,7 +1291,8 @@ function renderMotherDetail(m){
     ? `<div class="empty" style="padding:20px;">لسه مفيش تلقيح مسجل لهذه الأم.</div>`
     : myMatings.map(mt=>{
         const male = DB.males.find(x=>x.id===mt.maleId);
-        const stageLabel = mt.failed ? (matingSuperseded(mt) ? '❌ الجس سلبي' : '❌ الجس سلبي - محتاج تلقيح جديد') : mt.converted ? 'اتفطمت وتحولت للتسمين ✅' : matingStageLabel(mt).label;
+        const stage = matingStageLabel(mt);
+        const stageLabel = mt.failed ? (matingSuperseded(mt) ? '❌ الجس سلبي' : '❌ الجس سلبي - محتاج تلقيح جديد') : mt.converted ? 'اتفطمت وتحولت للتسمين ✅' : stage.label;
         const avatar = male && male.photo ? `style="background-image:url('${male.photo}')"` : '';
         return `
         <div class="mini-link-row" onclick="openMatingDetail('${mt.id}')" style="${mt.failed?'border:2px solid var(--danger);background:#FDF1EF;':''}">
@@ -1323,7 +1338,7 @@ function renderMotherDetail(m){
         <div style="color:var(--muted);font-size:13.5px;">${m.breed && m.breed!=='غير محدد' ? m.breed+' · ' : ''}تاريخ الميلاد: ${fmtDate(m.birthDate)}</div>
         ${ageString(m.birthDate) ? `<div style="color:var(--primary-dark);font-size:12.5px;font-weight:700;margin-top:2px;">${ageString(m.birthDate)}</div>` : ''}
         ${(m.line || m.slot) ? `<div style="color:var(--muted);font-size:12px;margin-top:2px;">📍 خط ${m.line||'—'} · عين ${m.slot||'—'}</div>` : ''}
-        <div style="margin-top:6px;"><span class="status-chip ${st.cls}">${st.label}</span></div>
+        <div style="margin-top:6px;"><span class="status-chip ${st.cls}">${st.label}</span>${st.sub?` <span class="preg-rem">· ${st.sub}</span>`:''}</div>
       </div>
     </div>
 
@@ -1522,13 +1537,14 @@ function litterAgeDays(mt){
   return d < 0 ? 0 : d;
 }
 function matingStageLabel(mt){
-  if(mt.converted) return {label:'اتفطمت وتحولت للتسمين', cls:'ok'};
-  if(mt.closed) return {label:'اتقفلت (اتسجل تلقيح جديد)', cls:'ok'};
-  if(mt.failed) return {label:'الجس سلبي - محتاج تلقيح جديد', cls:'alert'};
-  if(mt.actualBirthDate) return {label:`معاها فطام · عمرهم ${litterAgeDays(mt)} يوم`, cls:'alert'};
-  if(mt.gisResult==='positive') return {label:'الجس إيجابي - حامل مؤكد', cls:'alert'};
-  if(mt.matingDate) return {label:'حامل - تحت المتابعة', cls:'alert'};
-  return {label:'جديد', cls:'ok'};
+  if(mt.converted) return {label:'اتفطمت وتحولت للتسمين', cls:'ok', preg:null};
+  if(mt.closed) return {label:'اتقفلت (اتسجل تلقيح جديد)', cls:'ok', preg:null};
+  if(mt.failed) return {label:'الجس سلبي - محتاج تلقيح جديد', cls:'alert', preg:null};
+  if(mt.actualBirthDate) return {label:`معاها فطام · عمرهم ${litterAgeDays(mt)} يوم`, cls:'alert', preg:null};
+  const preg = pregnancyInfo(mt);
+  if(mt.gisResult==='positive') return {label:'حامل مؤكد'+pregDaySuffix(preg), cls:'alert', preg};
+  if(mt.matingDate) return {label:'حامل'+pregDaySuffix(preg), cls:'alert', preg};
+  return {label:'جديد', cls:'ok', preg:null};
 }
 
 function renderMatingsList(){
