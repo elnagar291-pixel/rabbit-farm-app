@@ -321,6 +321,8 @@ main{padding-top:20px;}
 .field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 4px rgba(47,158,107,.16);background:#fff;}
 .modal-actions{gap:10px;}
 .modal-actions .btn{flex:1;justify-content:center;}
+.modal-stack{display:flex;flex-direction:column;gap:10px;margin-top:18px;}
+.modal-stack .btn{justify-content:center;width:100%;}
 
 /* الجداول */
 .table-wrap{border-radius:var(--radius);box-shadow:var(--sh1);}
@@ -332,6 +334,26 @@ td{padding:12px;}
 .pb{border-radius:12px;box-shadow:var(--sh1);}
 :focus-visible{outline:3px solid rgba(47,158,107,.55);outline-offset:2px;}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;}}
+
+/* ================= v5.0.5 — جداول الموبايل بقت كروت مقروءة ================= */
+@media (max-width:760px){
+  .table-wrap{max-width:100%;-webkit-overflow-scrolling:touch;}
+  .table-wrap.table-cards{overflow:visible;box-shadow:none;border-radius:0;}
+  .table-wrap.table-cards table{display:block;width:100%;background:transparent;border:none;border-radius:0;box-shadow:none;}
+  .table-wrap.table-cards thead{display:none;}
+  .table-wrap.table-cards tbody{display:block;}
+  .table-wrap.table-cards tr{display:block;background:var(--surface);border-radius:16px;box-shadow:var(--sh1);margin-bottom:10px;padding:2px 0;overflow:hidden;}
+  .table-wrap.table-cards tr.group-row{background:transparent;box-shadow:none;border-radius:0;margin:14px 2px 8px;padding:0;}
+  .table-wrap.table-cards tr.group-row td{display:inline-block;background:var(--primary-dark);color:#fff;border-radius:999px;padding:5px 14px;font-size:12.5px;font-weight:800;border:none;}
+  .table-wrap.table-cards tr.group-row td::before{content:none;}
+  .table-wrap.table-cards td{display:block;border:none;border-bottom:1px solid var(--line);padding:7px 14px;font-size:13.5px;line-height:1.45;text-align:right;}
+  .table-wrap.table-cards tr td:last-child{border-bottom:none;}
+  .table-wrap.table-cards td::before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;font-weight:800;line-height:1.3;margin-bottom:1px;}
+  .table-wrap.table-cards td[data-label=""]::before{content:none;}
+  .table-wrap.table-cards td[data-label=""]{padding-top:0;padding-bottom:10px;}
+  body.storage-warn .overlay{padding-top:86px;}
+  .table-wrap.table-cards tr td:first-child{font-weight:800;}
+}
 </style>
 </head>
 <body>
@@ -363,7 +385,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.4</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.0.5</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -379,7 +401,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.0.4';
+const APP_VERSION = '5.0.5';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -388,12 +410,52 @@ function loadDB(){
   }catch(e){}
   return { mothers:[], males:[], matings:[], fattening:[], vaccinations:[], finance:[], settings:{whatsapp:'201095222441'} };
 }
+/* لو التخزين اتملّى: بنوقف أي كتابة جديدة وننبّه المستخدم بدل ما نكمل في صمت */
+let STORAGE_BLOCKED = false;
 function saveDB(){
-  try{ localStorage.setItem(DB_KEY, JSON.stringify(DB)); }catch(e){ toast('تعذر الحفظ محليًا'); }
+  if(STORAGE_BLOCKED) return false;
+  try{ localStorage.setItem(DB_KEY, JSON.stringify(DB)); return true; }
+  catch(e){ STORAGE_BLOCKED = true; showStorageBlocked(); return false; }
+}
+function showStorageBlocked(){
+  showStorageBanner();
+  if(!document.getElementById('modalBody')) return;
+  openModal(`
+    <h2>⚠️ مساحة التخزين على الموبايل اتملّت</h2>
+    <p class="sub">آخر محاولة حفظ فشلت، فالتغييرات الجديدة مش بتتسجل. عشان ما تضيعش: نزّل نسخة احتياطية دلوقتي، وفضّي مساحة على الموبايل، وبعدها اضغط "جرّب تاني".</p>
+    <div class="modal-stack">
+      <button class="btn" onclick="exportBackup()">⬇️ نزّل نسخة احتياطية دلوقتي</button>
+      <button class="btn secondary" onclick="retryStorage()">🔄 جرّب تاني</button>
+      <button class="btn secondary" onclick="dismissStorageModal()">تمام</button>
+    </div>
+  `);
+  window._storageModal = true;
+}
+function showStorageBanner(){
+  if(document.getElementById('storageBanner')) return;
+  const b = document.createElement('div');
+  b.id = 'storageBanner';
+  b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:96;background:#B8483F;color:#fff;padding:10px 14px;font-family:inherit;font-size:12.5px;font-weight:800;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,.25);';
+  b.textContent = '⚠️ التخزين اتملّى — التغييرات الجديدة مش بتتحفظ. نزّل نسخة احتياطية من الإعدادات.';
+  document.body.appendChild(b);
+  document.body.classList.add('storage-warn');
+}
+function retryStorage(){
+  STORAGE_BLOCKED = false;
+  if(saveDB()){
+    const b = document.getElementById('storageBanner'); if(b) b.remove();
+    document.body.classList.remove('storage-warn');
+    window._storageModal = false; closeModal();
+    toast('تمام، الحفظ رجع شغال ✅');
+  } else {
+    toast('لسه مش قادر يحفظ — فضّي مساحة على الموبايل وجرّب تاني');
+  }
 }
 let DB = loadDB();
-if(!DB.pedigree) DB.pedigree = [];
-if(!DB.settings) DB.settings = {whatsapp:'201095222441'};
+/* حماية: أي قسم ناقص في البيانات المحفوظة يبقى مصفوفة فاضية بدل ما الصفحة تقع */
+['mothers','males','matings','fattening','vaccinations','finance','pedigree'].forEach(function(k){ if(!Array.isArray(DB[k])) DB[k] = []; });
+if(!DB.settings || typeof DB.settings!=='object') DB.settings = {whatsapp:'201095222441'};
+if(!DB.settings.whatsapp) DB.settings.whatsapp = '201095222441';
 const WHATSAPP_NUMBER_DEFAULT = '201095222441';
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -425,15 +487,25 @@ function maleRestText(maleId){
   const d = -daysUntil(last);
   return `راحة ${d<0?0:d} يوم`;
 }
+/* دورة تلقيح لسه مفتوحة (مش متفطمة ومش جس سلبي ومش مقفولة) */
+function matingActive(mt){
+  return !!mt && !mt.converted && !mt.failed && !mt.closed && !!mt.matingDate;
+}
 function motherStatus(motherId){
   const litters = DB.matings
     .filter(mt=>mt.motherId===motherId && !mt.converted && mt.actualBirthDate)
     .sort((a,b)=> b.actualBirthDate.localeCompare(a.actualBirthDate));
   const hasLitter = litters.length>0;
-  const hasPending = DB.matings.some(mt=>mt.motherId===motherId && !mt.converted && !mt.failed && mt.matingDate && !mt.actualBirthDate);
+  const pending = DB.matings
+    .filter(mt=>mt.motherId===motherId && matingActive(mt) && !mt.actualBirthDate)
+    .sort((a,b)=> String(b.matingDate||'').localeCompare(String(a.matingDate||'')));
+  const hasPending = pending.length>0;
+  // نفس منطق صفحة التلقيح: جس إيجابي = حامل مؤكد
+  const confirmed = hasPending && pending[0].gisResult==='positive';
+  const pendingTxt = confirmed ? 'حامل مؤكد' : 'ملقحة';
   const ageTxt = hasLitter ? `عمرهم ${litterAgeDays(litters[0])} يوم` : '';
-  if(hasLitter && hasPending) return {label:`معاها فطام · ${ageTxt} · ومتلقحة`, cls:'alert'};
-  if(hasPending) return {label:'ملقحة', cls:'alert'};
+  if(hasLitter && hasPending) return {label:`معاها فطام · ${ageTxt} · ${pendingTxt}`, cls:'alert'};
+  if(hasPending) return {label:pendingTxt, cls:'alert'};
   if(hasLitter) return {label:`معاها فطام · ${ageTxt}`, cls:'alert'};
   return {label:'فاضية', cls:'ok'};
 }
@@ -455,6 +527,8 @@ function ageString(birthDateStr){
   return `العمر: ${months} شهر و${days} يوم`;
 }
 function toast(msg){
+  // لو الحفظ واقف مفيش داعي نقول "اتحفظ" — التحذير ظاهر فوق
+  if(STORAGE_BLOCKED && String(msg).indexOf('✅')>=0) return;
   const el = document.createElement('div');
   el.className='toast'; el.textContent=msg;
   document.getElementById('toastWrap').appendChild(el);
@@ -478,6 +552,16 @@ function openSettings(){
     <div class="modal-actions">
       <button class="btn secondary" onclick="closeModal()">إلغاء</button>
       <button class="btn" onclick="saveSettings()">حفظ</button>
+    </div>
+    <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line);">
+      <div style="font-weight:800;margin-bottom:8px;">💾 النسخ الاحتياطي</div>
+      <p class="sub" style="margin-bottom:10px;">نزّل نسخة من كل بياناتك في ملف، وخزّنها على الموبايل أو جوجل درايف. لو الموبايل باظ أو البيانات اتمسحت، ترجّعها من الملف في ثانية.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn" onclick="exportBackup()">⬇️ تنزيل نسخة احتياطية</button>
+        <button class="btn secondary" onclick="document.getElementById('restoreFile').click()">⬆️ استرجاع من ملف</button>
+      </div>
+      <input id="restoreFile" type="file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
+      <p class="sub" style="margin-top:8px;">الاسترجاع بيسأل الأول، وبعدين بيدمج الملف مع اللي عندك من غير ما يضيع حاجة.</p>
     </div>
     <div style="margin-top:26px;padding-top:18px;border-top:1px solid var(--line);">
       <p class="sub" style="margin-bottom:10px;">إشعارات النظام: الحالة الآن — <b>${notifLabel}</b></p>
@@ -517,27 +601,108 @@ function exportBackup(){
     const blob = new Blob([dataStr], {type:'application/json'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'نسخة-احتياطية-'+todayISO()+'.json';
+    a.href = url; a.download = 'rabbit-farm-backup-'+todayISO()+'.json';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
     toast('اتنزلت النسخة الاحتياطية ✅');
   }catch(e){ toast('تعذر التصدير'); }
 }
+const BACKUP_KEYS = ['mothers','males','matings','fattening','vaccinations','finance','pedigree'];
+const BACKUP_LABELS = {mothers:'أمهات', males:'ذكور', matings:'تلقيحات', fattening:'دفعات تسمين', vaccinations:'تطعيمات', finance:'قيود حسابات', pedigree:'أنساب'};
+/* بترجّع البيانات كاملة ومأمونة: أي قسم ناقص في الملف القديم بيبقى فاضي بدل ما يبقى undefined */
+function normalizeBackup(data){
+  const out = {};
+  BACKUP_KEYS.forEach(k=>{ out[k] = Array.isArray(data[k]) ? data[k].filter(x=>x && typeof x==='object') : []; });
+  out.settings = Object.assign({}, (data.settings && typeof data.settings==='object') ? data.settings : {});
+  if(!out.settings.whatsapp) out.settings.whatsapp = WHATSAPP_NUMBER_DEFAULT;
+  if(!(parseInt(out.settings.saleAge)>=1)) out.settings.saleAge = 70;
+  return out;
+}
+/* بيرجع null لو الملف مش نسخة احتياطية سليمة */
+function validateBackup(data){
+  if(!data || typeof data!=='object' || Array.isArray(data)) return null;
+  let known = 0;
+  for(const k of BACKUP_KEYS){
+    if(!(k in data)) continue;
+    if(!Array.isArray(data[k])) return null;
+    known++;
+  }
+  if(!known) return null;
+  return true;
+}
+function backupSummary(data){
+  const n = normalizeBackup(data);
+  const parts = BACKUP_KEYS.filter(k=>n[k].length).map(k=>`${n[k].length} ${BACKUP_LABELS[k]}`);
+  return parts.length ? parts.join(' · ') : 'مفيش سجلات';
+}
 function importBackup(input){
-  const file = input.files[0];
+  const file = input.files && input.files[0];
   if(!file) return;
   const reader = new FileReader();
-  reader.onload = e=>{
-    try{
-      const data = JSON.parse(e.target.result);
-      if(!data || typeof data !== 'object') throw new Error('bad');
-      DB = Object.assign({mothers:[],males:[],matings:[],fattening:[],vaccinations:[],finance:[]}, data);
-      saveDB();
-      toast('تم استرجاع البيانات ✅');
-      render();
-    }catch(err){ toast('الملف مش نسخة احتياطية صالحة'); }
+  reader.onerror = function(){ toast('مش قادر يقرا الملف'); input.value=''; };
+  reader.onload = function(e){
+    let data = null;
+    try{ data = JSON.parse(String(e.target.result).replace(/^\uFEFF/,'')); }catch(err){ data = null; }
+    if(!validateBackup(data)){ toast('الملف مش نسخة احتياطية صالحة'); input.value=''; return; }
+    input.value = '';
+    openRestoreConfirm(data);
   };
   reader.readAsText(file);
+}
+function openRestoreConfirm(data){
+  window._pendingBackup = data;
+  openModal(`
+    <h2>استرجاع نسخة احتياطية</h2>
+    <p class="sub">الملف فيه: ${backupSummary(data)}</p>
+    <p class="sub">اللي عندك دلوقتي: ${backupSummary(DB)}</p>
+    <p class="sub" style="color:var(--ink);font-weight:800;">تحب نرجّعها إزاي؟</p>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <button class="btn" onclick="restoreBackup('merge')">🔀 دمج مع البيانات الحالية (الأكثر أمانًا)</button>
+      <button class="btn secondary" onclick="restoreBackup('replace')">♻️ استبدال كل البيانات بالملف</button>
+    </div>
+    <p class="sub" style="margin-top:12px;">الدمج بيضيف اللي في الملف ومش بيمسح أي حاجة عندك. الاستبدال بيمسح الحالي ويحط اللي في الملف مكانه.</p>
+    <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">إلغاء</button></div>
+  `);
+}
+function mergeBackup(data){
+  const inc = normalizeBackup(data);
+  const added = {};
+  BACKUP_KEYS.forEach(k=>{
+    if(!Array.isArray(DB[k])) DB[k] = [];
+    const seen = new Set(DB[k].map(x=>x && x.id).filter(Boolean));
+    const raw = new Set(DB[k].map(x=>JSON.stringify(x)));
+    let n = 0;
+    inc[k].forEach(rec=>{
+      if(rec.id && seen.has(rec.id)) return;
+      if(!rec.id && raw.has(JSON.stringify(rec))) return;
+      DB[k].push(rec);
+      if(rec.id) seen.add(rec.id);
+      n++;
+    });
+    added[k] = n;
+  });
+  DB.settings = Object.assign({}, inc.settings, DB.settings || {});
+  if(!DB.settings.whatsapp) DB.settings.whatsapp = WHATSAPP_NUMBER_DEFAULT;
+  if(!(parseInt(DB.settings.saleAge)>=1)) DB.settings.saleAge = 70;
+  if(!DB.pedigree) DB.pedigree = [];
+  return added;
+}
+function restoreBackup(mode){
+  const data = window._pendingBackup;
+  if(!data){ closeModal(); return; }
+  if(mode==='replace'){
+    if(!confirm('متأكد؟ كل البيانات اللي عندك دلوقتي هتتمسح، وهيتحط مكانها اللي في الملف.')) return;
+    DB = normalizeBackup(data);
+    window._pendingBackup = null;
+    saveDB(); closeModal(); currentPage='dashboard'; render();
+    toast('تم استرجاع البيانات ✅');
+    return;
+  }
+  const added = mergeBackup(data);
+  window._pendingBackup = null;
+  saveDB(); closeModal(); render();
+  const total = BACKUP_KEYS.reduce((s,k)=>s+(added[k]||0),0);
+  toast(total>0 ? `تم الدمج ✅ اتضاف ${total} سجل` : 'مفيش حاجة جديدة في الملف — بياناتك زي ما هي');
 }
 
 /* Gestation default for rabbits ~31 days */
@@ -565,6 +730,7 @@ const PAGES = [
   {id:'males', label:'الذكور', ico:'♂️'},
   {id:'matings', label:'التلقيح', ico:'❤️'},
   {id:'fattening', label:'التسمين', ico:'📈'},
+  {id:'vaccinations', label:'التطعيمات', ico:'💉'},
   {id:'finance', label:'حسابات', ico:'💰'},
   {id:'pedigree', label:'النسب', ico:'🧬'},
 ];
@@ -642,7 +808,7 @@ function getUpcomingAlerts(){
     }
   });
   DB.matings.forEach(mt=>{
-    if(mt.converted) return;
+    if(mt.converted || mt.closed) return;
     const mom = DB.mothers.find(x=>x.id===mt.motherId);
     const momName = mom ? nameWithBreed(mom) : 'أم';
     if(mt.failed){
@@ -697,6 +863,7 @@ function waLink(text){
 
 /* ======================= MODAL HELPERS ======================= */
 function openModal(html){
+  window._storageModal = false;
   document.getElementById('modalBody').innerHTML = html;
   document.getElementById('overlay').classList.add('open');
   try{ history.pushState({modalOpen:true}, ''); }catch(e){}
@@ -705,16 +872,22 @@ function hideModalOnly(){
   document.getElementById('overlay').classList.remove('open');
 }
 function closeModal(){
+  if(window._storageModal) return; // تحذير التخزين مايتقفلش لوحده — لازم المستخدم يشوفه
   if(window.history.state && window.history.state.modalOpen){
     history.back();
   } else {
     hideModalOnly();
   }
 }
+function dismissStorageModal(){
+  window._storageModal = false;
+  closeModal();
+}
 window.addEventListener('popstate', function(e){
   if(window._ignorePop){ window._ignorePop=false; return; }
   const wasModalOpen = document.getElementById('overlay').classList.contains('open');
   if(wasModalOpen){
+    if(window._storageModal) return;
     hideModalOnly();
     return;
   }
@@ -738,7 +911,7 @@ window.addEventListener('popstate', function(e){
   }
 });
 document.getElementById('overlay').addEventListener('click', e=>{
-  if(e.target.id==='overlay') closeModal();
+  if(e.target.id==='overlay' && !window._storageModal) closeModal();
 });
 
 /* ======================= RENDER ROOT ======================= */
@@ -752,6 +925,7 @@ function render(){
     matings:'سجل ومتابعة كل عملية تلقيح: تلقيح، جس، ولادة، فطام',
     males:'المعلومات الأساسية والإحصائيات لكل ذكر',
     fattening:'دفعات التسمين بعد الفطام ومواعيد البيع',
+    vaccinations:'تطعيمات الأرانب ومواعيد الجرعات القادمة',
     finance:'أسعار العلف واللحم والحسابات',
     pedigree:'شجرة النسب وقرابة التزاوج وترشيح الأزواج',
   };
@@ -769,6 +943,8 @@ function render(){
     actions.innerHTML = `<button class="btn secondary icon-btn" onclick="currentPage='dashboard';render()" title="الرئيسية">🏠</button><button class="btn" onclick="openMaleForm()">+ إضافة ذكر</button>`;
   } else if(currentPage==='fattening'){
     actions.innerHTML = `<button class="btn secondary icon-btn" onclick="currentPage='dashboard';render()" title="الرئيسية">🏠</button><button class="btn" onclick="openFatteningForm()">+ دفعة تسمين</button>`;
+  } else if(currentPage==='vaccinations'){
+    actions.innerHTML = `<button class="btn secondary icon-btn" onclick="currentPage='dashboard';render()" title="الرئيسية">🏠</button><button class="btn" onclick="openVaccineForm()">+ تطعيم جديد</button>`;
   } else if(currentPage==='finance'){
     actions.innerHTML = `<button class="btn secondary icon-btn" onclick="currentPage='dashboard';render()" title="الرئيسية">🏠</button><button class="btn" onclick="openFinanceForm()">+ قيد جديد</button>`;
   }
@@ -781,6 +957,7 @@ function render(){
   else if(currentPage==='matings') c.innerHTML = renderMatingsList();
   else if(currentPage==='males') c.innerHTML = renderMales();
   else if(currentPage==='fattening') c.innerHTML = renderFattening();
+  else if(currentPage==='vaccinations') c.innerHTML = renderVaccinations();
   else if(currentPage==='finance') c.innerHTML = renderFinance();
 }
 
@@ -902,8 +1079,9 @@ function renderDashboard(){
   const tiles = [
     {page:'mothers', ico:'🐰', label:'الأمهات', count: DB.mothers.length},
     {page:'males', ico:'♂️', label:'الذكور', count: DB.males.length},
-    {page:'matings', ico:'❤️', label:'التلقيح', count: DB.matings.filter(mt=>!mt.converted && !mt.failed).length},
+    {page:'matings', ico:'❤️', label:'التلقيح', count: DB.matings.filter(mt=>!mt.converted && !mt.failed && !mt.closed).length},
     {page:'fattening', ico:'📈', label:'التسمين', count: DB.fattening.length},
+    {page:'vaccinations', ico:'💉', label:'التطعيمات', count: DB.vaccinations.length},
     {page:'finance', ico:'💰', label:'حسابات', count: DB.finance.length},
     {page:'pedigree', ico:'🧬', label:'النسب', count: DB.mothers.concat(DB.males).filter(x=>x.sireId||x.damId).length + DB.pedigree.length},
   ];
@@ -1099,7 +1277,7 @@ function renderMotherDetail(m){
     ? `<div class="empty" style="padding:20px;">لسه مفيش تلقيح مسجل لهذه الأم.</div>`
     : myMatings.map(mt=>{
         const male = DB.males.find(x=>x.id===mt.maleId);
-        const stageLabel = mt.failed ? (matingSuperseded(mt) ? '❌ الجس سلبي' : '❌ الجس سلبي - محتاج تلقيح جديد') : mt.converted ? 'اتفطمت وتحولت للتسمين ✅' : (mt.actualBirthDate ? `معاها فطام · عمرهم ${litterAgeDays(mt)} يوم` : (mt.matingDate ? 'حامل - تحت المتابعة' : ''));
+        const stageLabel = mt.failed ? (matingSuperseded(mt) ? '❌ الجس سلبي' : '❌ الجس سلبي - محتاج تلقيح جديد') : mt.converted ? 'اتفطمت وتحولت للتسمين ✅' : matingStageLabel(mt).label;
         const avatar = male && male.photo ? `style="background-image:url('${male.photo}')"` : '';
         return `
         <div class="mini-link-row" onclick="openMatingDetail('${mt.id}')" style="${mt.failed?'border:2px solid var(--danger);background:#FDF1EF;':''}">
@@ -1345,6 +1523,7 @@ function litterAgeDays(mt){
 }
 function matingStageLabel(mt){
   if(mt.converted) return {label:'اتفطمت وتحولت للتسمين', cls:'ok'};
+  if(mt.closed) return {label:'اتقفلت (اتسجل تلقيح جديد)', cls:'ok'};
   if(mt.failed) return {label:'الجس سلبي - محتاج تلقيح جديد', cls:'alert'};
   if(mt.actualBirthDate) return {label:`معاها فطام · عمرهم ${litterAgeDays(mt)} يوم`, cls:'alert'};
   if(mt.gisResult==='positive') return {label:'الجس إيجابي - حامل مؤكد', cls:'alert'};
@@ -1353,7 +1532,7 @@ function matingStageLabel(mt){
 }
 
 function renderMatingsList(){
-  const activeMatings = DB.matings.filter(mt=>!mt.converted && !matingSuperseded(mt));
+  const activeMatings = DB.matings.filter(mt=>!mt.converted && !mt.closed && !matingSuperseded(mt));
   if(activeMatings.length===0){
     return `<div class="empty">${DB.matings.length===0 ? 'لسه مفيش عمليات تلقيح مسجلة. دوس "تسجيل تلقيح جديد" عشان تبدأ.' : 'مفيش تلقيحات شغالة دلوقتي. اللي اتفطمت موجودة في صفحة التسمين.'}</div>`;
   }
@@ -1417,16 +1596,56 @@ function saveMating(){
   if(!motherId || !maleId || !matingDate){ toast('املأ كل البيانات'); return; }
   pReset(); const fx = pphi(maleId, motherId);
   if(fx>=0.0625 && !confirm('تنبيه: قرابة '+(fx*100).toFixed(1)+'% بين الذكر والأم. تكمل التلقيح؟')) return;
+  const open = DB.matings.filter(mt=>mt.motherId===motherId && matingActive(mt) && !mt.actualBirthDate);
+  if(open.length){
+    askMatingOverlap(open.map(mt=>mt.id), motherId, maleId, matingDate);
+    return;
+  }
+  pushMating(motherId, maleId, matingDate);
+  saveDB(); closeModal(); render();
+  toast('تم تسجيل التلقيح ✅');
+}
+function pushMating(motherId, maleId, matingDate){
   DB.matings.push({
     id: uid(), motherId, maleId, matingDate,
     gisDate: addDays(matingDate,14), expectedBirth: addDays(matingDate,GESTATION_DAYS),
-    gisResult:null, failed:false,
+    gisResult:null, failed:false, closed:false,
     actualBirthDate:null, birthCount:null,
     weanDate:null, weanCount:null,
     converted:false
   });
+}
+/* الأم عندها دورة مفتوحة: نسأل نقفلها ولا نسيب الاتنين */
+function askMatingOverlap(ids, motherId, maleId, matingDate){
+  const rows = ids.map(id=>{
+    const mt = DB.matings.find(x=>x.id===id);
+    if(!mt) return '';
+    const male = DB.males.find(x=>x.id===mt.maleId);
+    const stage = matingStageLabel(mt).label;
+    return `<div class="tl-row" style="display:block;margin-bottom:8px;"><div style="font-weight:800;">تلقيح ${fmtDate(mt.matingDate)} · ${male?male.name:'ذكر'}</div><div style="font-size:12.5px;color:var(--muted);margin-top:3px;">${stage} · الولادة المتوقعة ${fmtDate(mt.expectedBirth)}</div></div>`;
+  }).join('');
+  openModal(`
+    <h2>الأم عندها دورة تلقيح مفتوحة</h2>
+    <p class="sub">لو سجلت التلقيح الجديد من غير ما تقفل القديمة، هيبقى عندك دورتين وميعادي ولادة في نفس الوقت والمتابعة هتتلخبط.</p>
+    ${rows}
+    <div class="modal-stack">
+      <button class="btn" onclick="confirmMatingOverlap('${ids.join(',')}','${motherId}','${maleId}','${matingDate}','close')">اقفل القديمة وسجّل الجديدة</button>
+      <button class="btn secondary" onclick="confirmMatingOverlap('${ids.join(',')}','${motherId}','${maleId}','${matingDate}','keep')">سجّل الاتنين (الدورتين شغالين)</button>
+      <button class="btn secondary" onclick="closeModal()">إلغاء</button>
+    </div>
+  `);
+}
+function confirmMatingOverlap(ids, motherId, maleId, matingDate, mode){
+  if(mode==='close'){
+    String(ids).split(',').filter(Boolean).forEach(id=>{
+      const mt = DB.matings.find(x=>x.id===id);
+      if(!mt) return;
+      mt.closed = true; mt.closedAt = todayISO(); mt.closedNote = 'اتقفلت عشان اتسجل تلقيح جديد';
+    });
+  }
+  pushMating(motherId, maleId, matingDate);
   saveDB(); closeModal(); render();
-  toast('تم تسجيل التلقيح ✅');
+  toast(mode==='close' ? 'تم تسجيل التلقيح ✅ واتقفلت الدورة القديمة' : 'تم تسجيل التلقيح ✅ (الدورتين شغالين)');
 }
 function markRematingDone(id){
   const mt = DB.matings.find(x=>x.id===id);
@@ -1913,9 +2132,22 @@ function fatSlotTxt(f){
 }
 function renderFattening(){
   if(DB.fattening.length===0) return `<div class="empty">لسه مفيش دفعات تسمين مسجلة.</div>`;
+  // إجمالي الأرانب في كل الدفعات + اللي اتباع + الباقي
+  const totalAll = DB.fattening.reduce((sum,f)=> sum + fatTotal(f), 0);
+  const soldAll = DB.fattening.reduce((sum,f)=> sum + (parseInt(f.soldCount)||0), 0);
+  const remainAll = Math.max(totalAll - soldAll, 0);
+  const nf = n => Number(n||0).toLocaleString('ar-EG');
+  const summaryBar = `<div class="finance-bar">
+    <div class="finance-bar-item"><span class="k">إجمالي الأرانب</span><span class="v">${nf(totalAll)}</span></div>
+    <div class="finance-bar-sep"></div>
+    <div class="finance-bar-item"><span class="k">اتباع</span><span class="v" style="color:var(--muted);">${nf(soldAll)}</span></div>
+    <div class="finance-bar-sep"></div>
+    <div class="finance-bar-item"><span class="k">الباقي</span><span class="v net-positive">${nf(remainAll)}</span></div>
+  </div>
+  <p class="sub" style="margin:-8px 0 14px;font-size:12px;">عدد الدفعات: ${nf(DB.fattening.length)} — والباقي هو اللي لسه موجود بعد البيع.</p>`;
   const groups = groupByLocation(DB.fattening);
   const rows = groups.map(g=>{
-    const headerRow = `<tr><td colspan="6" style="background:var(--primary-tint);color:var(--primary-dark);font-weight:800;font-size:12px;">📍 ${g.line!==null ? 'خط '+g.line : 'بدون خط محدد'}</td></tr>`;
+    const headerRow = `<tr class="group-row"><td colspan="6">📍 ${g.line!==null ? 'خط '+g.line : 'بدون خط محدد'}</td></tr>`;
     const itemRows = g.items.map(f=>{
       const total = fatTotal(f);
       const sold = parseInt(f.soldCount)||0;
@@ -1937,17 +2169,17 @@ function renderFattening(){
       }
       return `
         <tr>
-          <td>${nameCell}</td>
-          <td>${total||'—'}</td>
-          <td>${remainingTxt}${soldBtn}</td>
-          <td>${fatSlotTxt(f)}</td>
-          <td>${f.birthDate ? fmtDate(f.birthDate)+`<div style="font-size:12px;color:var(--primary-dark);font-weight:700;margin-top:3px;">عمرهم ${Math.max(0,-daysUntil(f.birthDate))} يوم</div>` : '—'}${fatLastRateHtml(f)}</td>
-          <td><button class="btn small secondary" style="white-space:nowrap;" onclick="openFatteningEdit('${f.id}')">✏️ تعديل</button></td>
+          <td data-label="الدفعة">${nameCell}</td>
+          <td data-label="العدد">${total||'—'}</td>
+          <td data-label="الباقي">${remainingTxt}${soldBtn}</td>
+          <td data-label="الموقع">${fatSlotTxt(f)}</td>
+          <td data-label="الميلاد والعمر">${f.birthDate ? fmtDate(f.birthDate)+`<div style="font-size:12px;color:var(--primary-dark);font-weight:700;margin-top:3px;">عمرهم ${Math.max(0,-daysUntil(f.birthDate))} يوم</div>` : '—'}${fatLastRateHtml(f)}</td>
+          <td data-label=""><button class="btn small secondary" style="white-space:nowrap;" onclick="openFatteningEdit('${f.id}')">✏️ تعديل</button></td>
         </tr>`;
     }).join('');
     return headerRow + itemRows;
   }).join('');
-  return `<div class="table-wrap"><table>
+  return summaryBar + `<div class="table-wrap table-cards"><table>
     <thead><tr><th>الدفعة</th><th>العدد</th><th>الباقي</th><th>الموقع</th><th>تاريخ الميلاد والعمر</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
@@ -2107,10 +2339,13 @@ function editFatteningSold(id){
   const f = DB.fattening.find(x=>x.id===id);
   const total = fatTotal(f);
   const sold = parseInt(f.soldCount)||0;
+  const remaining = Math.max(total-sold,0);
+  const maxAttr = total>0 ? ` max="${remaining}"` : '';
   openModal(`
     <h2>تسجيل بيع</h2>
-    <p class="sub">العدد الكلي: ${total} — المباع لحد دلوقتي: ${sold} — الباقي: ${total-sold}</p>
-    <div class="field"><label>كام اتباع دلوقتي؟ (هيتضاف على المباع)</label><input id="fieldVal" type="number" min="0" placeholder="مثال: 2"></div>
+    <p class="sub">العدد الكلي: ${total} — المباع لحد دلوقتي: ${sold} — الباقي: ${remaining}</p>
+    ${total>0 && remaining<=0 ? '<p class="sub" style="color:var(--danger);font-weight:800;">الدفعة دي اتباعت بالكامل — مفيش باقي يتسجل.</p>' : ''}
+    <div class="field"><label>كام اتباع دلوقتي؟ (هيتضاف على المباع)${total>0?` — أقصى عدد ${remaining}`:''}</label><input id="fieldVal" type="number" min="0"${maxAttr} placeholder="مثال: 2"></div>
     <div class="field"><label>المبلغ اللي دخل (ج.م) — اختياري، هيتضاف كإيراد في الحسابات</label><input id="fieldValAmount" type="number" min="0" step="0.01" placeholder="مثال: 400"></div>
     <div class="modal-actions">
       <button class="btn secondary" onclick="closeModal()">إلغاء</button>
@@ -2120,11 +2355,16 @@ function editFatteningSold(id){
 }
 function saveFatteningSold(id){
   const f = DB.fattening.find(x=>x.id===id);
+  if(!f) return;
   const add = parseInt(document.getElementById('fieldVal').value)||0;
   const amount = document.getElementById('fieldValAmount').value;
   if(add<=0){ toast('اكتب عدد صحيح'); return; }
   const total = fatTotal(f);
-  f.soldCount = (parseInt(f.soldCount)||0) + add;
+  const sold = parseInt(f.soldCount)||0;
+  const remaining = total>0 ? Math.max(total-sold,0) : null;
+  if(remaining!==null && remaining<=0){ toast('الدفعة دي اتباعت بالكامل ✅ مفيش باقي'); return; }
+  if(remaining!==null && add>remaining){ toast(`العدد أكبر من الباقي في الدفعة — فاضل ${remaining} بس`); return; }
+  f.soldCount = sold + add;
   if(total>0 && f.soldCount >= total) f.sold = true;
   if(amount!=='' && Number(amount)>0){
     DB.finance.push({id:uid(), item:`بيع تسمين (${add} أرنب) — ${fatLabel(f)}`, price:Number(amount), date:todayISO(), type:'income'});
@@ -2197,12 +2437,14 @@ function renderVaccinations(){
     const dueNear = v.nextDueDate && daysUntil(v.nextDueDate)<=3;
     return `
     <tr>
-      <td>${v.rabbitName}</td><td>${v.vaccine}</td><td>${fmtDate(v.date)}</td>
-      <td>${v.nextDueDate ? fmtDate(v.nextDueDate)+(dueNear?' 🔔':'') : '—'}${v.nextDueDate ? `<br><button class="btn small" style="background:var(--primary);margin-top:4px;" onclick="markVaccineDone('${v.id}')">✅ تم التطعيم</button>` : ''}</td>
-      <td><button class="btn small danger-outline" onclick="deleteVaccine('${v.id}')">حذف</button></td>
+      <td data-label="الأرنب">${v.rabbitName}</td>
+      <td data-label="التطعيم">${v.vaccine}</td>
+      <td data-label="التاريخ">${fmtDate(v.date)}</td>
+      <td data-label="الميعاد القادم">${v.nextDueDate ? fmtDate(v.nextDueDate)+(dueNear?' 🔔':'') : '—'}${v.nextDueDate ? `<br><button class="btn small" style="background:var(--primary);margin-top:4px;" onclick="markVaccineDone('${v.id}')">✅ تم التطعيم</button>` : ''}</td>
+      <td data-label=""><button class="btn small danger-outline" onclick="deleteVaccine('${v.id}')">حذف</button></td>
     </tr>`;
   }).join('');
-  return `<div class="table-wrap"><table>
+  return `<div class="table-wrap table-cards"><table>
     <thead><tr><th>الأرنب</th><th>التطعيم</th><th>التاريخ</th><th>الميعاد القادم</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
@@ -2262,14 +2504,14 @@ function renderFinance(){
     const type = f.type==='income' ? 'income' : f.type==='expense' ? 'expense' : 'unknown';
     const typeText = type==='income' ? 'إيراد' : type==='expense' ? 'مصروف' : 'قديم/غير محدد';
     return `<tr class="finance-row-${type}" style="cursor:pointer;" onclick="openFinanceForm('${f.id}')">
-      <td>${f.item}</td>
-      <td><span class="finance-type ${type}">${typeText}</span></td>
-      <td><b>${Number(f.price||0).toLocaleString('ar-EG')} ج.م</b></td>
-      <td>${fmtDate(f.date)}</td>
-      <td><button class="btn small danger-outline" onclick="event.stopPropagation();deleteFinance('${f.id}')">حذف</button></td>
+      <td data-label="البند">${f.item}</td>
+      <td data-label="النوع"><span class="finance-type ${type}">${typeText}</span></td>
+      <td data-label="المبلغ"><b>${Number(f.price||0).toLocaleString('ar-EG')} ج.م</b></td>
+      <td data-label="التاريخ">${fmtDate(f.date)}</td>
+      <td data-label=""><button class="btn small danger-outline" onclick="event.stopPropagation();deleteFinance('${f.id}')">حذف</button></td>
     </tr>`;
   }).join('');
-  return summary + `<div class="table-wrap"><table>
+  return summary + `<div class="table-wrap table-cards"><table>
     <thead><tr><th>البند</th><th>النوع</th><th>المبلغ</th><th>التاريخ</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
