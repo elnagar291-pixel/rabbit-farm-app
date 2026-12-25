@@ -336,7 +336,7 @@ td{padding:12px;}
 :focus-visible{outline:3px solid rgba(47,158,107,.55);outline-offset:2px;}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;}}
 
-/* ================= v5.1.0 — أيام الحمل ظاهرة جانب حالة الأم ================= */
+/* ================= v5.1.1 — أيام الحمل ظاهرة جانب حالة الأم ================= */
 @media (max-width:760px){
   .table-wrap{max-width:100%;-webkit-overflow-scrolling:touch;}
   .table-wrap.table-cards{overflow:visible;box-shadow:none;border-radius:0;}
@@ -386,7 +386,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.1.0</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.1.1</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -402,7 +402,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.1.0';
+const APP_VERSION = '5.1.1';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -728,7 +728,7 @@ function pregnancyInfo(mt){
 }
 function pregDaySuffix(info){
   if(!info) return '';
-  return info.day===0 ? ' · أول يوم' : ` · يوم ${info.day}`;
+  return info.day===0 ? ' · أول يوم' : ` · ${info.day} يوم`;
 }
 // عمر البيع الافتراضي ٧٠ يوم (قابل للتغيير من الإعدادات)
 DB.settings = DB.settings || {};
