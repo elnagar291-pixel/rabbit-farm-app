@@ -356,20 +356,28 @@ td{padding:12px;}
   .table-wrap.table-cards tr td:first-child{font-weight:800;}
 }
 /* ================= v5.2.0 — كل دفعة في سطر واحد، والضغط على السطر يفتح الدفعة ================= */
+/* v5.2.1 — السطر أعلى شوية: الاسم سطرين، والملاحظة والخط والعمر في سطر كامل تحت، مفيش قطع */
 .loc-group{margin-bottom:6px;}
 .fat-list{display:flex;flex-direction:column;gap:8px;margin-bottom:4px;}
 .fat-row{
-  display:flex;align-items:center;gap:8px;
+  display:flex;flex-direction:column;gap:5px;
   background:var(--surface);border-radius:16px;box-shadow:var(--sh1);
-  padding:9px 12px;cursor:pointer;min-height:46px;
+  padding:10px 12px;cursor:pointer;min-height:56px;
   -webkit-tap-highlight-color:transparent;transition:transform .1s,box-shadow .15s;
 }
 .fat-row:active{transform:scale(.985);}
 .fat-row.done{opacity:.7;}
+.fat-row-top{display:flex;align-items:center;gap:7px;}
+.fat-row-bot{display:flex;align-items:center;gap:7px;}
 .fat-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;}
-.fat-row-title{font-weight:900;font-size:14px;line-height:1.3;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.fat-row-sub{font-size:11px;font-weight:700;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.fat-row-nums{display:flex;align-items:center;gap:5px;flex:0 0 auto;}
+/* اسم الدفعة: سطرين قبل ما يتقطع */
+.fat-row-title{font-weight:900;font-size:14px;line-height:1.35;color:var(--ink);
+  white-space:normal;overflow-wrap:break-word;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+/* السطر التاني: الملاحظة والخط والعمر كاملين، جنبهم زرار البيع */
+.fat-row-sub{flex:1 1 auto;min-width:0;font-size:11.5px;font-weight:700;line-height:1.45;color:var(--muted);
+  white-space:normal;overflow-wrap:break-word;text-wrap:pretty;}
+.fat-row-nums{flex:0 0 auto;display:flex;align-items:center;gap:5px;}
 .fat-num{display:inline-flex;align-items:baseline;gap:3px;font-size:13.5px;font-weight:900;color:var(--ink);white-space:nowrap;}
 .fat-num i{font-style:normal;font-size:10px;font-weight:800;color:var(--muted);}
 .fat-num.rem{background:var(--primary-tint);color:var(--primary-dark);border-radius:999px;padding:2px 8px;}
@@ -382,9 +390,10 @@ td{padding:12px;}
 .fat-sale-box .field input{background:#fff;}
 .fat-hint{font-size:12px;color:var(--muted);margin:-8px 0 14px;font-weight:700;}
 @media (max-width:400px){
-  .fat-row{padding:8px 10px;gap:7px;}
+  .fat-row{padding:9px 11px;gap:5px;}
   .fat-row-title{font-size:13.5px;}
-  .fat-sale{padding:0 8px;font-size:11px;height:33px;}
+  .fat-row-top,.fat-row-bot{gap:6px;}
+  .fat-sale{padding:0 8px;font-size:11px;height:34px;}
   .fat-num{font-size:13px;}
 }
 </style>
@@ -418,7 +427,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.2.0</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.2.1</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -434,7 +443,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.2.0';
+const APP_VERSION = '5.2.1';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -2208,14 +2217,23 @@ function fatRowHtml(f){
     : '<span class="fat-num done">—</span>';
   const saleBtn = done ? '' : '<button class="fat-sale" onclick="event.stopPropagation();editFatteningSold(\''+f.id+'\')" aria-label="تسجيل بيع">💰 بيع</button>';
   const label = pesc(fatLabel(f));
+  const chev = '<span class="fat-chev" aria-hidden="true">‹</span>';
+  const hasSub = subParts.length > 0;
+  // السطر الأول: الاسم والعدد والباقي. السطر التاني: الملاحظة والخط والعمر مع زرار البيع
   return '<div class="fat-row'+(done?' done':'')+'" role="button" tabindex="0" title="'+label+'" onclick="openFatteningEdit(\''+f.id+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openFatteningEdit(\''+f.id+'\');}">'
-    + '<div class="fat-row-main">'
-    +   '<div class="fat-row-title">'+label+'</div>'
-    +   (subParts.length ? '<div class="fat-row-sub">'+subParts.join(' · ')+'</div>' : '')
+    + '<div class="fat-row-top">'
+    +   '<div class="fat-row-main">'
+    +     '<div class="fat-row-title">'+label+'</div>'
+    +   '</div>'
+    +   '<div class="fat-row-nums">'+nums+'</div>'
+    +   (hasSub ? '' : saleBtn + chev)
     + '</div>'
-    + '<div class="fat-row-nums">'+nums+'</div>'
-    + saleBtn
-    + '<span class="fat-chev" aria-hidden="true">‹</span>'
+    + (hasSub
+        ? '<div class="fat-row-bot">'
+          + '<div class="fat-row-sub">'+subParts.join(' · ')+'</div>'
+          + saleBtn + chev
+          + '</div>'
+        : '')
     + '</div>';
 }
 function renderFattening(){
