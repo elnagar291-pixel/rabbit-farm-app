@@ -355,6 +355,38 @@ td{padding:12px;}
   body.storage-warn .overlay{padding-top:86px;}
   .table-wrap.table-cards tr td:first-child{font-weight:800;}
 }
+/* ================= v5.2.0 — كل دفعة في سطر واحد، والضغط على السطر يفتح الدفعة ================= */
+.loc-group{margin-bottom:6px;}
+.fat-list{display:flex;flex-direction:column;gap:8px;margin-bottom:4px;}
+.fat-row{
+  display:flex;align-items:center;gap:8px;
+  background:var(--surface);border-radius:16px;box-shadow:var(--sh1);
+  padding:9px 12px;cursor:pointer;min-height:46px;
+  -webkit-tap-highlight-color:transparent;transition:transform .1s,box-shadow .15s;
+}
+.fat-row:active{transform:scale(.985);}
+.fat-row.done{opacity:.7;}
+.fat-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;}
+.fat-row-title{font-weight:900;font-size:14px;line-height:1.3;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fat-row-sub{font-size:11px;font-weight:700;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fat-row-nums{display:flex;align-items:center;gap:5px;flex:0 0 auto;}
+.fat-num{display:inline-flex;align-items:baseline;gap:3px;font-size:13.5px;font-weight:900;color:var(--ink);white-space:nowrap;}
+.fat-num i{font-style:normal;font-size:10px;font-weight:800;color:var(--muted);}
+.fat-num.rem{background:var(--primary-tint);color:var(--primary-dark);border-radius:999px;padding:2px 8px;}
+.fat-num.rem i{color:var(--primary-dark);opacity:.75;}
+.fat-num.done{background:var(--line);color:var(--muted);border-radius:999px;padding:2px 8px;font-size:11px;}
+.fat-sale{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:3px;height:34px;padding:0 10px;border-radius:999px;border:1.5px solid var(--primary-tint);background:#fff;color:var(--primary-dark);font-family:inherit;font-size:11.5px;font-weight:900;cursor:pointer;box-shadow:none;white-space:nowrap;}
+.fat-sale:active{background:var(--primary-tint);}
+.fat-chev{flex:0 0 auto;color:var(--muted);font-size:19px;font-weight:900;line-height:1;opacity:.6;}
+.fat-sale-box{margin:0 0 16px;padding:14px;border:1.5px solid var(--primary-tint);border-radius:16px;background:var(--primary-tint);}
+.fat-sale-box .field input{background:#fff;}
+.fat-hint{font-size:12px;color:var(--muted);margin:-8px 0 14px;font-weight:700;}
+@media (max-width:400px){
+  .fat-row{padding:8px 10px;gap:7px;}
+  .fat-row-title{font-size:13.5px;}
+  .fat-sale{padding:0 8px;font-size:11px;height:33px;}
+  .fat-num{font-size:13px;}
+}
 </style>
 </head>
 <body>
@@ -386,7 +418,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.1.1</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.2.0</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -402,7 +434,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.1.1';
+const APP_VERSION = '5.2.0';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -2146,6 +2178,46 @@ function fatSlotTxt(f){
   const s = f.slot ? (f.slotTo && f.slotTo!==f.slot ? `${f.slot}-${f.slotTo}` : f.slot) : '—';
   return `خط ${f.line||'—'} · عين ${s}`;
 }
+function fatRowSub(f){
+  const parts = [];
+  const loc = [];
+  if(f.line) loc.push('خط '+f.line);
+  if(f.slot) loc.push('عين '+(f.slotTo && f.slotTo!==f.slot ? f.slot+'-'+f.slotTo : f.slot));
+  if(loc.length) parts.push(loc.join(' · '));
+  if(f.birthDate){ const age = Math.max(0,-daysUntil(f.birthDate)); parts.push('عمرهم '+age+' يوم'); }
+  let warn = '';
+  if(f.motherId){
+    if(!DB.mothers.find(x=>x.id===f.motherId)) warn = '⛔ الأم تم استبعادها';
+    if(f.maleId && !DB.males.find(x=>x.id===f.maleId)) warn = (warn?warn+' · ':'') + '⛔ الأب تم استبعاده';
+  }
+  return {text: parts.join(' · '), warn: warn};
+}
+/* سطر واحد لكل دفعة: الاسم + العدد + الباقي + زر بيع سريع، والضغط على السطر يفتح الدفعة */
+function fatRowHtml(f){
+  const total = fatTotal(f);
+  const sold = parseInt(f.soldCount)||0;
+  const remaining = Math.max(total-sold,0);
+  const done = total>0 && remaining<=0;
+  const sub = fatRowSub(f);
+  const subParts = [];
+  if(sub.warn) subParts.push('<span style="color:var(--danger);">'+sub.warn+'</span>');
+  if(sub.text) subParts.push(sub.text);
+  const nums = total>0
+    ? '<span class="fat-num"><b>'+total+'</b><i>عدد</i></span>'
+      + (done ? '<span class="fat-num done">خلص ✓</span>' : '<span class="fat-num rem"><b>'+remaining+'</b><i>باقي</i></span>')
+    : '<span class="fat-num done">—</span>';
+  const saleBtn = done ? '' : '<button class="fat-sale" onclick="event.stopPropagation();editFatteningSold(\''+f.id+'\')" aria-label="تسجيل بيع">💰 بيع</button>';
+  const label = pesc(fatLabel(f));
+  return '<div class="fat-row'+(done?' done':'')+'" role="button" tabindex="0" title="'+label+'" onclick="openFatteningEdit(\''+f.id+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openFatteningEdit(\''+f.id+'\');}">'
+    + '<div class="fat-row-main">'
+    +   '<div class="fat-row-title">'+label+'</div>'
+    +   (subParts.length ? '<div class="fat-row-sub">'+subParts.join(' · ')+'</div>' : '')
+    + '</div>'
+    + '<div class="fat-row-nums">'+nums+'</div>'
+    + saleBtn
+    + '<span class="fat-chev" aria-hidden="true">‹</span>'
+    + '</div>';
+}
 function renderFattening(){
   if(DB.fattening.length===0) return `<div class="empty">لسه مفيش دفعات تسمين مسجلة.</div>`;
   // إجمالي الأرانب في كل الدفعات + اللي اتباع + الباقي
@@ -2160,44 +2232,14 @@ function renderFattening(){
     <div class="finance-bar-sep"></div>
     <div class="finance-bar-item"><span class="k">الباقي</span><span class="v net-positive">${nf(remainAll)}</span></div>
   </div>
-  <p class="sub" style="margin:-8px 0 14px;font-size:12px;">عدد الدفعات: ${nf(DB.fattening.length)} — والباقي هو اللي لسه موجود بعد البيع.</p>`;
+  <p class="sub" style="margin:-8px 0 6px;font-size:12px;">عدد الدفعات: ${nf(DB.fattening.length)} — والباقي هو اللي لسه موجود بعد البيع.</p>
+  <p class="fat-hint">👆 دوس على أي دفعة عشان تفتحها وتعدّل أي بيانات فيها.</p>`;
   const groups = groupByLocation(DB.fattening);
-  const rows = groups.map(g=>{
-    const headerRow = `<tr class="group-row"><td colspan="6">📍 ${g.line!==null ? 'خط '+g.line : 'بدون خط محدد'}</td></tr>`;
-    const itemRows = g.items.map(f=>{
-      const total = fatTotal(f);
-      const sold = parseInt(f.soldCount)||0;
-      const remaining = total - sold;
-      const remainingTxt = total===0 ? '—' : (remaining<=0 ? 'اتباعت بالكامل ✅' : `${remaining} باقي`);
-      const saleNear = f.saleAlertDate && daysUntil(f.saleAlertDate)<=3;
-      const soldBtn = `<br><button class="btn small secondary" style="min-width:92px;white-space:nowrap;margin-top:4px;" onclick="editFatteningSold('${f.id}')">تسجيل بيع</button>`;
-      let nameCell = fatLabel(f);
-      if(f.motherId){
-        const liveMom = DB.mothers.find(x=>x.id===f.motherId);
-        const liveMale = DB.males.find(x=>x.id===f.maleId);
-        const mom = liveMom || DB.pedigree.find(x=>x.id===f.motherId);
-        const male = liveMale || DB.pedigree.find(x=>x.id===f.maleId);
-        const momBreed = mom && mom.breed && mom.breed!=='غير محدد' ? mom.breed : '';
-        const maleBreed = male && male.breed && male.breed!=='غير محدد' ? male.breed : '';
-        if(momBreed||maleBreed) nameCell += `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${momBreed||'—'} × ${maleBreed||'—'}</div>`;
-        if(f.maleId && !liveMale) nameCell += `<div style="font-size:11px;color:var(--danger);margin-top:2px;">⛔ الأب تم استبعاده${male?'':` · <u style="color:var(--primary-dark);" onclick="openDeletedMale('${f.maleId}')">سجّل بياناته</u>`}</div>`;
-        if(!liveMom) nameCell += `<div style="font-size:11px;color:var(--danger);margin-top:2px;">⛔ الأم تم استبعادها</div>`;
-      }
-      return `
-        <tr>
-          <td data-label="الدفعة">${nameCell}</td>
-          <td data-label="العدد">${total||'—'}</td>
-          <td data-label="الباقي">${remainingTxt}${soldBtn}</td>
-          <td data-label="الموقع">${fatSlotTxt(f)}</td>
-          <td data-label="الميلاد والعمر">${f.birthDate ? fmtDate(f.birthDate)+`<div style="font-size:12px;color:var(--primary-dark);font-weight:700;margin-top:3px;">عمرهم ${Math.max(0,-daysUntil(f.birthDate))} يوم</div>` : '—'}${fatLastRateHtml(f)}</td>
-          <td data-label=""><button class="btn small secondary" style="white-space:nowrap;" onclick="openFatteningEdit('${f.id}')">✏️ تعديل</button></td>
-        </tr>`;
-    }).join('');
-    return headerRow + itemRows;
+  const body = groups.map(g=>{
+    const title = g.line!==null ? '📍 خط '+g.line : '📍 بدون خط محدد';
+    return `<div class="loc-group"><div class="loc-group-title">${title}</div><div class="fat-list">${g.items.map(fatRowHtml).join('')}</div></div>`;
   }).join('');
-  return summaryBar + `<div class="table-wrap table-cards"><table>
-    <thead><tr><th>الدفعة</th><th>العدد</th><th>الباقي</th><th>الموقع</th><th>تاريخ الميلاد والعمر</th><th></th></tr></thead>
-    <tbody>${rows}</tbody></table></div>`;
+  return summaryBar + body;
 }
 
 /* ======================= أوزان التسمين ومعدل التحويل ======================= */
@@ -2228,10 +2270,10 @@ function fatWeightsHtml(f){
     const prev=arr[i+1];
     const tr=(x.rate!=null&&prev&&prev.rate!=null)?fatTrendTag(x.rate-prev.rate):'';
     const ok=x.rate!=null&&x.rate>=target;
-    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);">
-      <div><div style="font-weight:700;">${fmtDate(x.date)} · ${x.w} جم</div><div style="font-size:12px;color:var(--muted);">${x.age!=null?'عمرهم '+x.age+' يوم':'—'}</div></div>
-      <div style="text-align:center;"><div style="font-weight:800;color:${x.rate==null?'var(--muted)':ok?'#2E7D5B':'var(--alert)'};">${x.rate!=null?x.rate.toFixed(1)+' جم/يوم':'—'}</div><div style="font-size:12px;">${tr}</div></div>
-      <button class="btn small secondary" onclick="delFatWeight('${f.id}','${x.date}')">✕</button>
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line);">
+      <div style="min-width:0;"><div style="font-weight:700;font-size:13px;">${fmtDate(x.date)} · ${x.w} جم</div><div style="font-size:12px;color:var(--muted);">${x.age!=null?'عمرهم '+x.age+' يوم':'—'}</div></div>
+      <div style="text-align:center;white-space:nowrap;flex:0 0 auto;"><div style="font-weight:800;font-size:13px;color:${x.rate==null?'var(--muted)':ok?'#2E7D5B':'var(--alert)'};">${x.rate!=null?x.rate.toFixed(1)+' جم/يوم':'—'}</div><div style="font-size:12px;">${tr}</div></div>
+      <button class="btn small secondary" style="min-width:42px;padding:6px 10px;flex:0 0 auto;" onclick="delFatWeight('${f.id}','${x.date}')">✕</button>
     </div>`;
   }).join('');
   return sum+rows;
@@ -2259,19 +2301,44 @@ function delFatWeight(id,date){
   f.weights=(f.weights||[]).filter(x=>x.date!==date); saveDB();
   const l=document.getElementById('fw_list'); if(l) l.innerHTML=fatWeightsHtml(f); render();
 }
-/* صفحة تعديل الدفعة: بياناتها + تسجيل البيع + الحذف */
+/* فتح الدفعة: كل بياناتها في نافذة واحدة، وتسجيل البيع أول حاجة جواها */
 function openFatteningEdit(id){
   const f = DB.fattening.find(x=>x.id===id);
   if(!f) return;
   const isWean = !!f.motherId;
   const total = fatTotal(f);
   const sold = parseInt(f.soldCount)||0;
+  const remaining = Math.max(total-sold,0);
+  const done = total>0 && remaining<=0;
+  const warn = fatRowSub(f).warn;
+  // السلالة + لينك تسجيل بيانات الأب لو اتعزل من القطيع (زي اللي كان في القائمة القديمة)
+  const momRec = isWean ? (DB.mothers.find(x=>x.id===f.motherId) || (DB.pedigree||[]).find(x=>x.id===f.motherId)) : null;
+  const maleRec = isWean ? (DB.males.find(x=>x.id===f.maleId) || (DB.pedigree||[]).find(x=>x.id===f.maleId)) : null;
+  const momBreed = momRec && momRec.breed && momRec.breed!=='غير محدد' ? momRec.breed : '';
+  const maleBreed = maleRec && maleRec.breed && maleRec.breed!=='غير محدد' ? maleRec.breed : '';
+  const maleGone = isWean && f.maleId && !DB.males.find(x=>x.id===f.maleId) && !(DB.pedigree||[]).some(x=>x.id===f.maleId);
+  const extraBits = [];
+  if(momBreed || maleBreed) extraBits.push(`<span>${momBreed||'—'} × ${maleBreed||'—'}</span>`);
+  if(maleGone) extraBits.push(`<span style="color:var(--danger);">⛔ الأب تم استبعاده · <u style="cursor:pointer;" onclick="openDeletedMale('${f.maleId}')">سجّل بياناته</u></span>`);
+  const extraLine = extraBits.length ? `<p class="sub" style="margin:-12px 0 14px;font-size:12px;">${extraBits.join(' · ')}</p>` : '';
   const nameField = isWean
-    ? `<div class="field"><label>الدفعة</label><div style="padding:10px 12px;background:var(--primary-tint);border-radius:10px;font-weight:700;">${fatLabel(f)}</div></div>`
-    : `<div class="field"><label>اسم الدفعة</label><input id="fe_name" value="${(f.name||'').replace(/"/g,'&quot;')}"></div>`;
+    ? `<div class="field"><label>الدفعة</label><div style="padding:10px 12px;background:var(--primary-tint);border-radius:12px;font-weight:800;">${pesc(fatLabel(f))}</div></div>`
+    : `<div class="field"><label>اسم الدفعة</label><input id="fe_name" value="${pesc(f.name||'')}"></div>`;
   openModal(`
-    <h2>✏️ تعديل الدفعة</h2>
-    <p class="sub">العدد الكلي: ${total} — المباع لحد دلوقتي: ${sold} — الباقي: ${Math.max(total-sold,0)}</p>
+    <h2>${pesc(fatLabel(f))}</h2>
+    <p class="sub">العدد الكلي: ${total||'—'} — المباع: ${sold} — الباقي: ${remaining}${warn?` · <span style="color:var(--danger);font-weight:800;">${warn}</span>`:''}</p>
+    ${extraLine}
+    <div class="fat-sale-box">
+      <div style="font-weight:900;font-size:14px;margin-bottom:8px;">💰 تسجيل بيع</div>
+      ${done
+        ? `<p class="sub" style="margin:0;font-weight:800;color:var(--primary-dark);">الدفعة دي اتباعت بالكامل ✅ مفيش باقي</p>`
+        : `<div class="field-row">
+            <div class="field" style="margin-bottom:6px;"><label>كام اتباع دلوقتي؟</label><input id="fe_soldNow" type="number" min="0" placeholder="مثال: 2"></div>
+            <div class="field" style="margin-bottom:6px;"><label>مبلغ البيع (ج.م)</label><input id="fe_amount" type="number" min="0" step="0.01" placeholder="مثال: 400"></div>
+          </div>
+          <p class="sub" style="margin:0;font-size:11.5px;">المبلغ بيتسجل إيراد في الحسابات لوحده.</p>`}
+    </div>
+    <div style="font-weight:900;font-size:14px;margin:0 0 10px;">📋 بيانات الدفعة</div>
     ${nameField}
     <div class="field-row">
       <div class="field"><label>العدد الكلي</label><input id="fe_count" type="number" min="0" value="${total||''}"></div>
@@ -2284,8 +2351,8 @@ function openFatteningEdit(id){
       <div class="field"><label>من عين</label><input id="fe_slot" inputmode="numeric" pattern="[0-9]*" value="${f.slot||''}"></div>
       <div class="field"><label>إلى عين</label><input id="fe_slotTo" inputmode="numeric" pattern="[0-9]*" value="${f.slotTo||''}"></div>
     </div>
-    <div style="margin-top:14px;padding:14px;border:1.5px solid var(--line);border-radius:12px;">
-      <div style="font-weight:800;margin-bottom:8px;">⚖️ الوزن ومعدل التحويل اليومي</div>
+    <div style="margin-top:14px;padding:14px;border:1.5px solid var(--line);border-radius:16px;">
+      <div style="font-weight:900;font-size:14px;margin-bottom:8px;">⚖️ الوزن ومعدل التحويل اليومي</div>
       <div class="field"><label>الهدف (جم في اليوم)</label><input id="fe_target" type="number" inputmode="decimal" min="0" value="${f.targetRate||30}"></div>
       <div class="field-row">
         <div class="field"><label>تاريخ الوزن</label><input id="fw_date" type="date" value="${new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)}"></div>
@@ -2294,17 +2361,10 @@ function openFatteningEdit(id){
       <button class="btn" style="width:100%;" onclick="addFatWeight('${id}')">+ تسجيل الوزن</button>
       <div id="fw_list" style="margin-top:8px;">${fatWeightsHtml(f)}</div>
     </div>
-    <div style="margin-top:14px;padding:14px;border:1.5px solid var(--primary-tint);border-radius:12px;background:var(--primary-tint);">
-      <div style="font-weight:800;margin-bottom:8px;">💰 تسجيل بيع</div>
-      <div class="field"><label>كام اتباع دلوقتي؟ (هيتضاف على المباع)</label><input id="fe_soldNow" type="number" min="0" placeholder="مثال: 2"></div>
-      <div class="field" style="margin-bottom:0;"><label>مبلغ البيع (ج.م) — هيتسجل إيراد في الحسابات</label><input id="fe_amount" type="number" min="0" step="0.01" placeholder="مثال: 400"></div>
-    </div>
-    <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;">
-      <button class="btn danger-outline" onclick="deleteFattening('${id}')">🗑️ حذف الدفعة</button>
-      <div style="display:flex;gap:10px;">
-        <button class="btn secondary" onclick="closeModal()">إلغاء</button>
-        <button class="btn" onclick="saveFatteningEdit('${id}')">حفظ</button>
-      </div>
+    <div class="modal-actions" style="flex-wrap:wrap;">
+      <button class="btn secondary" onclick="closeModal()">إلغاء</button>
+      <button class="btn" onclick="saveFatteningEdit('${id}')">حفظ</button>
+      <button class="btn danger-outline" style="flex:1 0 100%;" onclick="deleteFattening('${id}')">🗑️ حذف الدفعة</button>
     </div>
   `);
 }
@@ -2319,8 +2379,9 @@ function saveFatteningEdit(id){
   const line = $('fe_line').value.trim();
   const slot = $('fe_slot').value.trim();
   const slotTo = $('fe_slotTo').value.trim();
-  const soldNow = parseInt($('fe_soldNow').value)||0;
-  const amountRaw = $('fe_amount').value;
+  const soldEl = $('fe_soldNow'), amountEl = $('fe_amount');
+  const soldNow = soldEl ? (parseInt(soldEl.value)||0) : 0;
+  const amountRaw = amountEl ? amountEl.value : '';
   const amount = amountRaw!=='' ? Number(amountRaw) : 0;
   if(!isWean){
     const name = $('fe_name').value.trim();
