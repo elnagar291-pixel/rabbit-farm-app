@@ -389,6 +389,13 @@ td{padding:12px;}
 .fat-sale-box{margin:0 0 16px;padding:14px;border:1.5px solid var(--primary-tint);border-radius:16px;background:var(--primary-tint);}
 .fat-sale-box .field input{background:#fff;}
 .fat-hint{font-size:12px;color:var(--muted);margin:-8px 0 14px;font-weight:700;}
+/* ================= v5.2.2 — الدفعة اللي خلصت بتتشال من القائمة، وتحتها سطر صغير يرجّعها ================= */
+.fat-note{font-size:11.5px;color:var(--muted);margin:-6px 0 14px;font-weight:700;line-height:1.5;}
+.fat-toggle{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:2px 0 20px;padding:11px 12px;
+  background:transparent;border:1.5px dashed var(--line);border-radius:12px;color:var(--muted);
+  font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.fat-toggle:active{background:var(--surface);}
+.fat-toggle .chev{font-size:12px;line-height:1;opacity:.85;}
 @media (max-width:400px){
   .fat-row{padding:9px 11px;gap:5px;}
   .fat-row-title{font-size:13.5px;}
@@ -427,7 +434,7 @@ td{padding:12px;}
         </div>
         <div id="topbarActions"></div>
       </div>
-      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.2.1</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
+      <div class="topbar-version">نسخة التطبيق <strong id="appVersion">5.2.2</strong><button id="updateBtn" class="btn small secondary" style="display:none;" onclick="applyUpdate()">تحديث متاح</button></div>
     </div>
     <div id="content"></div>
   </main>
@@ -443,7 +450,7 @@ td{padding:12px;}
 
 <script>
 /* ======================= DATA LAYER ======================= */
-const APP_VERSION = '5.2.1';
+const APP_VERSION = '5.2.2';
 const DB_KEY = 'rabbitFarmDB_v1';
 function loadDB(){
   try{
@@ -2174,6 +2181,23 @@ function removeMaleMed(id, idx){
 
 /* ======================= FATTENING ======================= */
 function fatTotal(f){ return parseInt(f.motherId ? f.weanCount : f.count)||0; }
+/* الدفعة "خلصت" لما يكون ليها عدد والباقي فيها صفر (نفس تعريف علامة "خلص ✓") */
+function fatDone(f){
+  const total = fatTotal(f);
+  const sold = parseInt(f.soldCount)||0;
+  return total>0 && Math.max(total-sold,0)<=0;
+}
+/* v5.2.2 — هل بنعرض الدفعات اللي خلصت؟ الافتراضي مخفية، والزرار تحت القائمة بيظهرها */
+let fatShowDone = false;
+function toggleFatDone(){
+  fatShowDone = !fatShowDone;
+  render();
+  // بعد الإظهار بنروح لأول دفعة خلصت عشان تبان، وبعد الإخفاء بنرجع لزرار الإظهار
+  const target = fatShowDone
+    ? (document.querySelector('.fat-row.done') || document.querySelector('.fat-toggle'))
+    : document.querySelector('.fat-toggle');
+  if(target && target.scrollIntoView) target.scrollIntoView({block:'center'});
+}
 function fatLabel(f){
   if(f.motherId){
     const mom = DB.mothers.find(x=>x.id===f.motherId);
@@ -2206,7 +2230,7 @@ function fatRowHtml(f){
   const total = fatTotal(f);
   const sold = parseInt(f.soldCount)||0;
   const remaining = Math.max(total-sold,0);
-  const done = total>0 && remaining<=0;
+  const done = fatDone(f);
   const sub = fatRowSub(f);
   const subParts = [];
   if(sub.warn) subParts.push('<span style="color:var(--danger);">'+sub.warn+'</span>');
@@ -2238,11 +2262,22 @@ function fatRowHtml(f){
 }
 function renderFattening(){
   if(DB.fattening.length===0) return `<div class="empty">لسه مفيش دفعات تسمين مسجلة.</div>`;
-  // إجمالي الأرانب في كل الدفعات + اللي اتباع + الباقي
+  const nf = n => Number(n||0).toLocaleString('ar-EG');
+  // الدفعة اللي خلصت (اتباعت كلها) بتتشال من القائمة، وتفضل موجودة في "إظهار اللي خلص"
+  const doneList = DB.fattening.filter(fatDone);
+  const shownList = fatShowDone ? DB.fattening : DB.fattening.filter(f=>!fatDone(f));
+  // الإجماليات على كل الدفعات: الدفعة اللي خلصت باقيها صفر، فـ"الباقي" هو نفسه اللي في القائمة
   const totalAll = DB.fattening.reduce((sum,f)=> sum + fatTotal(f), 0);
   const soldAll = DB.fattening.reduce((sum,f)=> sum + (parseInt(f.soldCount)||0), 0);
   const remainAll = Math.max(totalAll - soldAll, 0);
-  const nf = n => Number(n||0).toLocaleString('ar-EG');
+  const hiddenCount = fatShowDone ? 0 : doneList.length;
+  const hiddenRabbits = fatShowDone ? 0 : doneList.reduce((sum,f)=> sum + fatTotal(f), 0);
+  // صيغة عربية مظبوطة: دفعة واحدة خلصت / دفعتين خلصوا / ٣ دفعات خلصوا / ١١ دفعة خلصت
+  const hiddenPhrase = n => n===1 ? 'دفعة واحدة خلصت ومش ظاهرة'
+    : n===2 ? 'دفعتين خلصوا ومش ظاهرين'
+    : (n>=3 && n<=10) ? nf(n)+' دفعات خلصوا ومش ظاهرين'
+    : nf(n)+' دفعة خلصت ومش ظاهرة';
+  const rabbitsWord = n => n===1 ? 'أرنب واحد' : n===2 ? 'أرنبين' : (n>=3 && n<=10 ? nf(n)+' أرانب' : nf(n)+' أرنب');
   const summaryBar = `<div class="finance-bar">
     <div class="finance-bar-item"><span class="k">إجمالي الأرانب</span><span class="v">${nf(totalAll)}</span></div>
     <div class="finance-bar-sep"></div>
@@ -2250,14 +2285,20 @@ function renderFattening(){
     <div class="finance-bar-sep"></div>
     <div class="finance-bar-item"><span class="k">الباقي</span><span class="v net-positive">${nf(remainAll)}</span></div>
   </div>
-  <p class="sub" style="margin:-8px 0 6px;font-size:12px;">عدد الدفعات: ${nf(DB.fattening.length)} — والباقي هو اللي لسه موجود بعد البيع.</p>
+  <p class="sub" style="margin:-8px 0 6px;font-size:12px;">عدد الدفعات: ${nf(shownList.length)}${hiddenCount?' من '+nf(DB.fattening.length):''} — والباقي هو اللي لسه موجود بعد البيع.</p>
+  ${hiddenCount ? `<p class="fat-note">وفيه ${hiddenPhrase(hiddenCount)} في القائمة (${rabbitsWord(hiddenRabbits)}) — والرقم فوق شاملهم.</p>` : ''}
   <p class="fat-hint">👆 دوس على أي دفعة عشان تفتحها وتعدّل أي بيانات فيها.</p>`;
-  const groups = groupByLocation(DB.fattening);
-  const body = groups.map(g=>{
-    const title = g.line!==null ? '📍 خط '+g.line : '📍 بدون خط محدد';
-    return `<div class="loc-group"><div class="loc-group-title">${title}</div><div class="fat-list">${g.items.map(fatRowHtml).join('')}</div></div>`;
-  }).join('');
-  return summaryBar + body;
+  const groups = groupByLocation(shownList);
+  const body = groups.length
+    ? groups.map(g=>{
+        const title = g.line!==null ? '📍 خط '+g.line : '📍 بدون خط محدد';
+        return `<div class="loc-group"><div class="loc-group-title">${title}</div><div class="fat-list">${g.items.map(fatRowHtml).join('')}</div></div>`;
+      }).join('')
+    : `<div class="empty" style="padding:22px 16px;">كل الدفعات اللي في التسمين خلصت ✅ مفيش دفعة شغالة دلوقتي.</div>`;
+  const toggle = doneList.length
+    ? `<button class="fat-toggle" onclick="toggleFatDone()" aria-expanded="${fatShowDone?'true':'false'}">${fatShowDone?'إخفاء اللي خلص':'إظهار اللي خلص'} (${nf(doneList.length)}) <span class="chev">${fatShowDone?'⌃':'⌄'}</span></button>`
+    : '';
+  return summaryBar + body + toggle;
 }
 
 /* ======================= أوزان التسمين ومعدل التحويل ======================= */
@@ -2327,7 +2368,7 @@ function openFatteningEdit(id){
   const total = fatTotal(f);
   const sold = parseInt(f.soldCount)||0;
   const remaining = Math.max(total-sold,0);
-  const done = total>0 && remaining<=0;
+  const done = fatDone(f);
   const warn = fatRowSub(f).warn;
   // السلالة + لينك تسجيل بيانات الأب لو اتعزل من القطيع (زي اللي كان في القائمة القديمة)
   const momRec = isWean ? (DB.mothers.find(x=>x.id===f.motherId) || (DB.pedigree||[]).find(x=>x.id===f.motherId)) : null;
